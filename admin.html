@@ -11,7 +11,10 @@ h1{text-align:center}
 input{width:100%;padding:12px;margin:8px 0;box-sizing:border-box}
 button{padding:10px 14px;margin:4px;cursor:pointer;border:0;border-radius:8px;background:#e65100;color:#fff}
 .carte{background:#fff;border-radius:12px;padding:16px;margin:14px auto;max-width:700px}
-pre{white-space:pre-wrap;background:#fafafa;padding:10px;border-radius:8px}
+.table{font-size:28px;font-weight:bold;color:#e65100}
+.total{font-size:22px;font-weight:bold;text-align:right}
+.ligne{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee}
+.statut{display:inline-block;background:#fff3e0;color:#e65100;padding:4px 10px;border-radius:20px;font-weight:bold}
 #barre{max-width:700px;margin:auto;text-align:right}
 </style>
 </head>
@@ -48,6 +51,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const esc = (t) => String(t ?? "").replace(/</g,"&lt;");
 
 document.getElementById("btnLogin").onclick = async () => {
   try {
@@ -69,16 +73,27 @@ onAuthStateChanged(auth, (user) => {
 
   onSnapshot(collection(db, "orders"), (snap) => {
     const docs = snap.docs.sort((a,b) =>
-      (b.data().createdAt?.seconds || 0) - (a.data().createdAt?.seconds || 0));
+      String(b.data().timestamp || "").localeCompare(String(a.data().timestamp || "")));
     document.getElementById("liste").innerHTML =
       docs.length ? "" : "<p style='text-align:center'>Aucune commande</p>";
 
     docs.forEach((d) => {
       const o = d.data();
+      const date = o.timestamp ? new Date(o.timestamp).toLocaleString("fr-FR") : "";
+      const plats = (o.items || []).map((i) =>
+        "<div class='ligne'><span>" + esc(i.quantity) + " x " + esc(i.name) +
+        "</span><span>" + esc(i.price * i.quantity) + " F</span></div>").join("");
+
       const div = document.createElement("div");
       div.className = "carte";
-      div.innerHTML = "<b>Statut : " + (o.status || "nouvelle") + "</b><pre>" +
-        JSON.stringify(o, null, 2).replace(/</g,"&lt;") + "</pre>";
+      div.innerHTML =
+        "<span class='table'>Table " + esc(o.table || "?") + "</span> " +
+        "<span class='statut'>" + esc(o.status || "nouvelle") + "</span>" +
+        "<div>" + esc(o.orderNumber || "") + " - " + esc(date) + "</div>" +
+        plats +
+        (o.notes ? "<p><b>Note :</b> " + esc(o.notes) + "</p>" : "") +
+        "<div class='total'>Total : " + esc(o.total) + " F</div>";
+
       ["nouvelle","confirmée","en préparation","livrée","annulée"].forEach((s) => {
         const b = document.createElement("button");
         b.textContent = s;
