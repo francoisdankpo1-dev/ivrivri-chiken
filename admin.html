@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin - Ivrivri Chiken</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px}
+h1{text-align:center}
+#login{max-width:350px;margin:60px auto;background:#fff;padding:25px;border-radius:12px}
+input{width:100%;padding:12px;margin:8px 0;box-sizing:border-box}
+button{padding:10px 14px;margin:4px;cursor:pointer;border:0;border-radius:8px;background:#e65100;color:#fff}
+.carte{background:#fff;border-radius:12px;padding:16px;margin:14px auto;max-width:700px}
+pre{white-space:pre-wrap;background:#fafafa;padding:10px;border-radius:8px}
+#barre{max-width:700px;margin:auto;text-align:right}
+</style>
+</head>
+<body>
+<h1>Commandes - Ivrivri Chiken</h1>
+
+<div id="login">
+<h2>Connexion admin</h2>
+<input id="email" type="email" placeholder="E-mail">
+<input id="mdp" type="password" placeholder="Mot de passe">
+<button id="btnLogin" style="width:100%">Se connecter</button>
+<p id="erreur" style="color:red"></p>
+</div>
+
+<div id="admin" style="display:none">
+<div id="barre"><span id="qui"></span> <button id="btnLogout">Déconnexion</button></div>
+<div id="liste"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, onSnapshot, doc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBkEnG_af49gW1fXXht0UV6KV8SSQSkOgg",
+  authDomain: "ivrivri-chiken.firebaseapp.com",
+  projectId: "ivrivri-chiken",
+  storageBucket: "ivrivri-chiken.firebasestorage.app",
+  messagingSenderId: "267127441245",
+  appId: "1:267127441245:web:550dfca65b276f35978ab4"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+document.getElementById("btnLogin").onclick = async () => {
+  try {
+    await signInWithEmailAndPassword(auth,
+      document.getElementById("email").value.trim(),
+      document.getElementById("mdp").value);
+  } catch(e) {
+    document.getElementById("erreur").textContent = "Connexion refusée : vérifie l'e-mail et le mot de passe.";
+  }
+};
+
+document.getElementById("btnLogout").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, (user) => {
+  document.getElementById("login").style.display = user ? "none" : "block";
+  document.getElementById("admin").style.display = user ? "block" : "none";
+  if (!user) return;
+  document.getElementById("qui").textContent = user.email;
+
+  onSnapshot(collection(db, "orders"), (snap) => {
+    const docs = snap.docs.sort((a,b) =>
+      (b.data().createdAt?.seconds || 0) - (a.data().createdAt?.seconds || 0));
+    document.getElementById("liste").innerHTML =
+      docs.length ? "" : "<p style='text-align:center'>Aucune commande</p>";
+
+    docs.forEach((d) => {
+      const o = d.data();
+      const div = document.createElement("div");
+      div.className = "carte";
+      div.innerHTML = "<b>Statut : " + (o.status || "nouvelle") + "</b><pre>" +
+        JSON.stringify(o, null, 2).replace(/</g,"&lt;") + "</pre>";
+      ["nouvelle","confirmée","en préparation","livrée","annulée"].forEach((s) => {
+        const b = document.createElement("button");
+        b.textContent = s;
+        b.onclick = () => updateDoc(doc(db,"orders",d.id), {status:s});
+        div.appendChild(b);
+      });
+      const del = document.createElement("button");
+      del.textContent = "Supprimer";
+      del.style.background = "#c62828";
+      del.onclick = () => { if (confirm("Supprimer cette commande ?")) deleteDoc(doc(db,"orders",d.id)); };
+      div.appendChild(del);
+      document.getElementById("liste").appendChild(div);
+    });
+  }, (e) => {
+    document.getElementById("liste").innerHTML =
+      "<p style='color:red;text-align:center'>Accès refusé : " + e.message + "</p>";
+  });
+});
+</script>
+</body>
+</html>
